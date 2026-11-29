@@ -2,6 +2,7 @@ package com.rrp.pizzadough.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,9 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -21,6 +26,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -37,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,14 +64,60 @@ fun DoughScreen(
     state: DoughUiState,
     onUpdate: ((Recipe) -> Recipe) -> Unit,
     onReset: () -> Unit,
+    onShare: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    notice: String?,
+    onNoticeShown: () -> Unit,
+    updateCheck: UpdateDialogState,
+    onDismissUpdateCheck: () -> Unit,
+    onOpenRelease: (String) -> Unit,
 ) {
     val recipe = state.recipe
     val errors = state.errors
     val ballCountError = errors.message("ballCount")
     val prefName = recipe.prefermentType.label
+    val snackbarHostState = remember { SnackbarHostState() }
+    var menuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(notice) {
+        val message = notice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        onNoticeShown()
+    }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Dough") }) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Dough") },
+                actions = {
+                    Box {
+                        IconButton(
+                            onClick = { menuOpen = true },
+                            modifier = Modifier.semantics { contentDescription = "Menu" },
+                        ) { Text("⋮") }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Share") },
+                                onClick = {
+                                    menuOpen = false
+                                    onShare()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Check for updates") },
+                                onClick = {
+                                    menuOpen = false
+                                    onCheckForUpdates()
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -289,6 +344,54 @@ fun DoughScreen(
                 )
             }
         }
+    }
+    UpdateCheckDialog(
+        updateCheck = updateCheck,
+        onDismiss = onDismissUpdateCheck,
+        onOpenRelease = onOpenRelease,
+    )
+}
+
+sealed interface UpdateDialogState {
+    data object Hidden : UpdateDialogState
+    data object Checking : UpdateDialogState
+    data class Result(val message: String, val pageUrl: String?) : UpdateDialogState
+}
+
+@Composable
+private fun UpdateCheckDialog(
+    updateCheck: UpdateDialogState,
+    onDismiss: () -> Unit,
+    onOpenRelease: (String) -> Unit,
+) {
+    when (updateCheck) {
+        UpdateDialogState.Hidden -> Unit
+        UpdateDialogState.Checking -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Check for updates") },
+            text = { Text("Checking GitHub releases…") },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            },
+        )
+        is UpdateDialogState.Result -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Check for updates") },
+            text = { Text(updateCheck.message) },
+            confirmButton = {
+                val pageUrl = updateCheck.pageUrl
+                if (pageUrl != null) {
+                    TextButton(onClick = { onOpenRelease(pageUrl) }) { Text("View release") }
+                } else {
+                    TextButton(onClick = onDismiss) { Text("OK") }
+                }
+            },
+            dismissButton = if (updateCheck.pageUrl != null) {
+                { TextButton(onClick = onDismiss) { Text("Close") } }
+            } else {
+                null
+            },
+        )
     }
 }
 

@@ -58,6 +58,13 @@ class DoughViewModel(private val store: RecipeStore) : ViewModel() {
         update { Defaults.recipe }
     }
 
+    fun importRecipe(recipe: Recipe) {
+        viewModelScope.launch {
+            val expanded = store.recipes.first().recipeExpanded
+            update { recipe.copy(recipeExpanded = expanded) }
+        }
+    }
+
     private fun Recipe.toState() = DoughUiState(
         recipe = this,
         result = DoughCalculator.calculate(this),
